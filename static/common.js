@@ -2,7 +2,7 @@
 const $=id=>document.getElementById(id);
 const labels={open:"פתוח",assigned:"משויך",active:"בביצוע",completed:"הושלם",pallet_full:"משטח מלא",picked:"לוקט",alt_mix:"לוקט מיקס אחר",not_found:"לא נמצא"};
 const types={pants:"השלמת מכנסיים",tights:"השלמת גרביונים",daily:"ליקוט יומי",melange:"מלאנז׳"};
-const state={user:null,page:"",waves:[],users:[],stores:[],analytics:[],imports:[],drafts:new Map(),selectedWave:null,selectedAssign:new Set(),selectedDelete:new Set(),filters:{},busy:false,currentRequest:0};
+const state={user:null,page:"",waves:[],users:[],stores:[],analytics:[],imports:[],locations:[],drafts:new Map(),selectedWave:null,selectedAssign:new Set(),selectedDelete:new Set(),filters:{},busy:false,currentRequest:0};
 const closed=w=>["completed","pallet_full"].includes(w.status);
 const num=n=>Number(n||0).toLocaleString("he-IL");
 const dateText=s=>s?new Date(s).toLocaleString("he-IL",{timeZone:"Asia/Jerusalem"}):"—";
@@ -37,8 +37,9 @@ function status(s){return node("span",{class:"pill "+s},labels[s]||s||"—")}
 function title(text,actions){return div("panel-title",node("h2",{},text),actions)}
 function panel(text,...children){return div("panel",text?title(text):null,...children)}
 function table(headers,rows,empty="אין נתונים להצגה"){
-  if(!rows.length)return div("empty",empty);
-  const t=node("table",{},node("thead",{},node("tr",{},headers.map(h=>node("th",{},h)))),node("tbody",{},rows.map(row=>node("tr",{},row.map(c=>node("td",{},c??"—"))))));
+  const body=rows.length?rows.map(row=>node("tr",{},row.map(c=>node("td",{},c??"—")))):
+    [node("tr",{},node("td",{colSpan:headers.length,class:"empty"},empty))];
+  const t=node("table",{},node("thead",{},node("tr",{},headers.map(h=>node("th",{},h)))),node("tbody",{},body));
   return div("table-wrap",t);
 }
 function meter(percent){const p=Math.max(0,Math.min(100,Math.round(percent||0)));return div("meter-wrap",div("meter",node("div",{style:{width:p+"%"}})),node("small",{},p+"%"))}
@@ -63,7 +64,7 @@ async function enter(user){state.user=user;state.selectedWave=null;state.drafts.
   $("identity").replaceChildren(node("strong",{},user.username),node("small",{},user.role==="admin"?"מנהל":"עובד"));
   state.page=user.role==="admin"?"dashboard":"picking";renderNav();await load();
 }
-const adminPages=[["dashboard","דשבורד","◫"],["upload","טעינת קבצים","↑"],["assign","שיוך גלים","⇄"],["status","סטטוס גלים","◉"],["corrections","תיקוני שורות","✎"],["missing","לא נמצאו","!"],["analytics","ניתוח נתונים","▥"],["imports","קבצים וגיבויים","▤"],["users","ניהול משתמשים","♙"],["stores","חנויות","⌂"]];
+const adminPages=[["dashboard","דשבורד","◫"],["upload","טעינת קבצים","↑"],["assign","שיוך גלים","⇄"],["status","סטטוס גלים","◉"],["corrections","תיקוני שורות","✎"],["missing","לא נמצאו","!"],["analytics","ניתוח נתונים","▥"],["imports","קבצים וגיבויים","▤"],["users","ניהול משתמשים","♙"],["stores","חנויות","⌂"],["locations","ניהול מיקומים","⌖"]];
 const workerPages=[["picking","הליקוטים שלי","◫"],["personal","ביצועים אישיים","▥"]];
 function renderNav(){const nav=$("navigation");const pages=state.user.role==="admin"?adminPages:workerPages;
   nav.replaceChildren(...pages.map(([key,text,icon])=>node("button",{type:"button",class:state.page===key?"active":"",on:{click:()=>navigate(key)}},node("span",{class:"nav-icon"},icon),text)));
@@ -86,6 +87,10 @@ async function load({quiet=false}={}){
         jobs.push(api("/api/analytics"+params(page==="corrections"?{}:f)).then(x=>["analytics",x]))
       }
       if(page==="imports")jobs.push(api("/api/imports").then(x=>["imports",x]));
+      if(page==="locations"){
+        const kind=currentFilters("locations").kind||"daily";
+        jobs.push(api("/api/locations/"+encodeURIComponent(kind)).then(x=>["locations",x]));
+      }
       if(page==="analytics"||page==="missing")jobs.push(api("/api/import-dates").then(x=>["reportDates",x]));
     }else if(page==="picking")jobs.push(api("/api/waves").then(x=>["waves",x]));
     else jobs.push(api("/api/my-performance"+params(currentFilters(page))).then(x=>["analytics",x]));
@@ -101,7 +106,7 @@ async function mutate(path,method="POST",body,form,after){
   catch(e){notify(e.message,true);return null}
   finally{state.busy=false}
 }
-function render(){if(!state.user)return;const pages={dashboard:renderDashboard,upload:renderUpload,assign:renderAssign,status:renderStatus,corrections:renderCorrections,missing:()=>renderAnalytics(true),analytics:()=>renderAnalytics(false),imports:renderImports,users:renderUsers,stores:renderStores,picking:renderPicking,personal:renderPersonal};
+function render(){if(!state.user)return;const pages={dashboard:renderDashboard,upload:renderUpload,assign:renderAssign,status:renderStatus,corrections:renderCorrections,missing:()=>renderAnalytics(true),analytics:()=>renderAnalytics(false),imports:renderImports,users:renderUsers,stores:renderStores,locations:renderLocations,picking:renderPicking,personal:renderPersonal};
   const result=pages[state.page]?.();$("page").replaceChildren(...(Array.isArray(result)?result:[result]));}
 function filterBar(page,{report=false,missing=false,personal=false}={}){
   const f=currentFilters(page), set=(k,v)=>{f[k]=v;load()};
@@ -149,8 +154,8 @@ function renderStatus(){
 }
 function renderImports(){
   const file=input({type:"file",accept:".json,application/json"});
-  const backup=panel("גיבוי ושחזור",div("toolbar",btn("הורד גיבוי JSON",()=>location.assign("/api/backup"),"green"),file,btn("שחזר גיבוי",async()=>{if(!file.files[0])return notify("בחר קובץ גיבוי.",true);if(!confirm("השחזור יחליף את כל בסיס הנתונים. גיבוי למצב הנוכחי יישמר בתיקיית backups. להמשיך?"))return;try{const data=JSON.parse(await file.files[0].text());await mutate("/api/restore","POST",{data,overwrite:true},undefined,()=>showLogin())}catch(e){notify("קובץ גיבוי לא תקין.",true)}},"warning")),node("p",{class:"muted"},"גיבוי מכיל נתונים ארגוניים וגיבובי קודים. שמור אותו במקום מוגן."));
-  return [backup,panel("קבצים שנטענו",table(["שם קובץ","סוג","תאריך ושעה","שורות","טופלו","התקדמות","מצב","פעולה"],state.imports.map(r=>[r.filename,r.source_label,dateText(r.created_at),r.total_items,r.done_items,meter(r.percent),r.completed?status("completed"):status("open"),btn("מחק ייבוא",()=>{if(confirm("למחוק את הקובץ ואת כל השורות שהגיעו ממנו?"))mutate("/api/imports/"+encodeURIComponent(r.id),"DELETE")},"danger small")])))]
+  const backup=panel("גיבוי ושחזור",div("toolbar",btn("הורד גיבוי JSON",()=>location.assign("/api/backup"),"green"),file,btn("שחזר גיבוי",async()=>{if(!file.files[0])return notify("בחר קובץ גיבוי.",true);if(!confirm("השחזור יחליף את נתוני הליקוט והמערכת מהגיבוי. המשתמשים וקודי הכניסה הקיימים יישמרו. גיבוי למצב הנוכחי יישמר בתיקיית backups. להמשיך?"))return;try{const data=JSON.parse(await file.files[0].text());await mutate("/api/restore","POST",{data,overwrite:true},undefined,()=>showLogin())}catch(e){notify("קובץ גיבוי לא תקין.",true)}},"warning")),node("p",{class:"muted"},"גיבוי מכיל נתונים ארגוניים וגיבובי קודים. שמור אותו במקום מוגן."));
+  return [backup,panel("קבצים שנטענו",table(["שם קובץ","סוג","תאריך ושעה","שורות","טופלו","התקדמות","מצב","פעולה"],state.imports.map(r=>[r.filename,r.source_label,dateText(r.created_at),r.total_items,r.done_items,meter(r.percent),r.completed?status("completed"):status("open"),btn("מחק ייבוא",()=>{if(confirm("למחוק את הקובץ, את השורות שהגיעו ממנו ואת הגלים שיתרוקנו כתוצאה מהמחיקה בלבד?"))mutate("/api/imports/"+encodeURIComponent(r.id),"DELETE")},"danger small")])))]
 }
 function renderUsers(){
   const username=input({placeholder:"שם משתמש",maxLength:80}),code=input({placeholder:"קוד חדש",type:"password",maxLength:128}),role=select([["worker","עובד"],["admin","מנהל"]],"worker");
@@ -162,7 +167,33 @@ function renderUsers(){
     const body={username:name,role:newRole};if(newCode)body.code=newCode;
     mutate("/api/users/"+u.id,"PATCH",body);
   }
-  return [create,panel("משתמשים",table(["שם משתמש","תפקיד","פעיל","נוצר","פעולות"],state.users.map(u=>[u.username,u.role==="admin"?"מנהל":"עובד",u.active?"כן":"לא",dateText(u.created_at),div("actions",u.username!=="admin"?btn("ערוך",()=>edit(u),"secondary small"):null,btn("שנה קוד",()=>{const c=prompt("הזן קוד חדש:");if(c)mutate("/api/users/"+u.id,"PATCH",{code:c})},"warning small"),u.username!=="admin"?btn(u.active?"השבת":"הפעל",()=>mutate("/api/users/"+u.id,"PATCH",{active:!u.active}),"secondary small"):null,u.username!=="admin"?btn("מחק",()=>{if(confirm("למחוק את המשתמש "+u.username+"?"))mutate("/api/users/"+u.id,"DELETE")},"danger small"):null)])))]
+  // All workers, including disabled workers; no administrator can be selected.
+  const workers=state.users.filter(u=>u.role==="worker");
+  const workerSelect=select([["","בחר עובד למחיקה"],...workers.map(u=>[u.id,u.username+(u.active?"":" (מושבת)")])],"");
+  const remove=btn("מחק עובד",async()=>{
+    const worker=workers.find(u=>String(u.id)===workerSelect.value);
+    if(!worker)return notify("יש לבחור עובד מתוך הרשימה.",true);
+    if(!confirm("למחוק לצמיתות את העובד "+worker.username+"? השיוכים הפעילים שלו ישוחררו."))return;
+    await mutate("/api/users/"+worker.id,"DELETE",{confirm_username:worker.username});
+  },"danger",true);
+  workerSelect.addEventListener("change",()=>{remove.disabled=!workerSelect.value});
+  const deletion=panel("מחיקת עובד",div("toolbar",label("בחר עובד מתוך הרשימה",workerSelect),remove),node("p",{class:"muted"},"מנהלים אינם נכללים ברשימה ואינם ניתנים למחיקה. אפשר להשבית עובד במקום למחוק אותו."));
+  const saved=panel("משתמשים שמורים ("+state.users.length+")",table(["שם משתמש","תפקיד","פעיל","נוצר","פעולות"],state.users.map(u=>[u.username,u.role==="admin"?"מנהל":"עובד",u.active?node("span",{class:"pill picked"},"פעיל"):node("span",{class:"pill not_found"},"מושבת – שמור"),dateText(u.created_at),div("actions",u.username!=="admin"?btn("ערוך",()=>edit(u),"secondary small"):null,btn("שנה קוד",()=>{const c=prompt("הזן קוד חדש:");if(c)mutate("/api/users/"+u.id,"PATCH",{code:c})},"warning small"),u.username!=="admin"?btn(u.active?"השבת":"הפעל",()=>mutate("/api/users/"+u.id,"PATCH",{active:!u.active}),"secondary small"):null)])));
+  return [create,deletion,saved];
+}
+function renderLocations(){
+  const f=currentFilters("locations"),kind=f.kind||"daily";
+  const query=(f.q||"").trim().toLowerCase(),all=state.locations||[];
+  const matching=all.filter(r=>!query||r.model_key.toLowerCase().includes(query)||r.location.toLowerCase().includes(query));
+  const pageSize=100,maxPage=Math.max(1,Math.ceil(matching.length/pageSize)),page=Math.min(Math.max(1,f.page||1),maxPage);
+  const visible=matching.slice((page-1)*pageSize,page*pageSize);
+  const kindPicker=select([["daily","ליקוט יומי"],["melange","מלאנז׳"]],kind,value=>{f.kind=value;f.page=1;f.q="";load()});
+  const search=input({placeholder:"חפש דגם או מיקום",value:f.q||"",on:{change:e=>{f.q=e.target.value;f.page=1;render()}}});
+  const controls=div("toolbar",label("סוג מיקום",kindPicker),label("חיפוש",search),btn("נקה חיפוש",()=>{f.q="";f.page=1;render()},"secondary small"));
+  const rows=visible.map(r=>[r.model_key,r.location,dateText(r.updated_at),btn("מחק מיקום",()=>{
+    if(confirm("למחוק את מיקום הדגם "+r.model_key+"? שורות הליקוט יישארו, אך המיקום שלהן יעודכן."))mutate("/api/locations/"+encodeURIComponent(kind)+"/"+encodeURIComponent(r.model_key),"DELETE");
+  },"danger small")]);
+  return [panel("מיקומים שמורים ("+matching.length+")",controls,table(["דגם","מיקום","עודכן","פעולה"],rows,"אין מיקומים להצגה"),div("toolbar",btn("הקודם",()=>{f.page=page-1;render()},"secondary small",page===1),node("span",{},page+" / "+maxPage),btn("הבא",()=>{f.page=page+1;render()},"secondary small",page===maxPage)))];
 }
 function renderStores(){
   const n=input({type:"number",min:0,placeholder:"מספר חנות"}),name=input({placeholder:"שם חנות"}),area=input({placeholder:"אזור"});
@@ -186,7 +217,9 @@ function renderCorrections(){
     st.addEventListener("change",()=>{barcode.disabled=!scan||st.value!=="picked";mix.disabled=st.value!=="alt_mix";qty.disabled=!["picked","alt_mix"].includes(st.value);if(barcode.disabled)barcode.value=""});
     const save=()=>mutate("/api/item/admin-correction-v28","POST",{itemId:r.item_id,status:st.value,barcode:barcode.value,actualMix:mix.value,pickedQty:qty.disabled?null:Number(qty.value)});
     barcode.addEventListener("keydown",e=>{if(e.key==="Enter"){e.preventDefault();save()}});
-    return [r.model,r.mix,r.location||"—",r.qty,status(r.status),st,scan?barcode:"—",scan?"—":mix,qty,btn("שמור",save,"primary small")]
+    return [r.model,r.mix,r.location||"—",r.qty,status(r.status),st,scan?barcode:"—",scan?"—":mix,qty,div("actions",btn("שמור",save,"primary small"),btn("מחק שורה",()=>{
+      if(confirm("למחוק רק את שורת הליקוט של הדגם "+r.model+" במיקס "+r.mix+"? יתר השורות והגל יישמרו."))mutate("/api/item/"+encodeURIComponent(r.item_id),"DELETE");
+    },"danger small"))]
   });
   return [panel("בחירת גל",controls),panel("תיקון שורות",table(["דגם","מיקס","מיקום","כמות דוח","סטטוס נוכחי","סטטוס חדש","ברקוד","מיקס בפועל","כמות בפועל","פעולה"],tableRows))]
 }
@@ -206,7 +239,29 @@ function renderPicking(){
       if(s==="alt_mix"&&!d.mix){notify("יש לבחור מיקס בפועל.",true);mix.focus();return}
       await mutate("/api/item/status","POST",{itemId:i.id,status:s,barcode:d.barcode,actualMix:d.mix,pickedQty:["picked","alt_mix"].includes(s)?Number(d.qty):null},undefined,async()=>{state.drafts.delete(i.id);await load()});
     };
-    return div("pick-card "+i.status,div("pick-top",node("span",{class:"tag"},i.location||"ללא מיקום"),status(i.status)),node("div",{class:"pick-model"},i.model),div("pick-meta",node("span",{},"מיקס / מידה: "+i.mix),node("span",{},"כמות בדוח: "+i.qty),i.picked_model?node("span",{},"ברקוד: "+i.picked_model):null,i.picked_qty!==null&&i.picked_qty!==undefined?node("span",{},"לוקטו: "+i.picked_qty):null),scan?div("scan-row",label("ברקוד / דגם שלוקט",barcode),btn("סרוק",()=>openScanner(value=>{d.barcode=value;barcode.value=value}),"secondary")):null,div("pick-qty",node("span",{},"כמות ליקוט"),label("יחידות",qty)),div("pick-actions",btn("לוקט",()=>save("picked"),"green"),btn(scan?"אין מלאי":"לא נמצא",()=>save("not_found"),"danger"),scan?null:div("alt-row",mix,btn("לוקט מיקס אחר",()=>save("alt_mix"),"warning")),btn("ביטול סימון",()=>save("open"),"secondary",i.status==="open")))
+    return div("pick-card "+i.status,
+      div("pick-top",
+        div("pick-location-block",
+          node("div",{class:"pick-field-label"},"מיקום"),
+          node("div",{class:"pick-location"+(i.location?"":" no-location"),dir:"auto"},i.location||"ללא מיקום")),
+        status(i.status)),
+      div("pick-model-block",
+        node("div",{class:"pick-field-label"},"מספר דגם"),
+        node("div",{class:"pick-model",dir:"auto"},i.model)),
+      div("pick-details",
+        div("pick-detail",node("span",{class:"pick-field-label"},"מיקס / מידה"),node("strong",{dir:"auto"},i.mix)),
+        div("pick-detail",node("span",{class:"pick-field-label"},"כמות בדוח"),node("strong",{},num(i.qty)))),
+      (i.picked_model||i.picked_qty!==null&&i.picked_qty!==undefined)?
+        div("pick-meta",i.picked_model?node("span",{},"ברקוד: "+i.picked_model):null,
+          i.picked_qty!==null&&i.picked_qty!==undefined?node("span",{},"לוקטו: "+i.picked_qty):null):null,
+      scan?div("scan-row",label("ברקוד / דגם שלוקט",barcode),
+        btn("סרוק",()=>openScanner(value=>{d.barcode=value;barcode.value=value}),"secondary")):null,
+      div("pick-qty",node("span",{},"כמות ליקוט"),label("יחידות",qty)),
+      div("pick-actions",
+        btn("לוקט",()=>save("picked"),"green"),
+        btn(scan?"אין מלאי":"לא נמצא",()=>save("not_found"),"danger"),
+        scan?null:div("alt-row",mix,btn("לוקט מיקס אחר",()=>save("alt_mix"),"warning")),
+        btn("ביטול סימון",()=>save("open"),"secondary pick-reset",i.status==="open")))
   });
   return [head,list.length?div("picking-list",list):panel(null,div("empty","אין שורות להצגה. כל השורות טופלו."))]
 }

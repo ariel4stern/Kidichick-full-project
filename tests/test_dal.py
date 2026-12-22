@@ -65,7 +65,7 @@ class StandaloneDAL(unittest.TestCase):
         token = sessions.create_session(user["id"])
         workflows.change_user(user["id"], {"code": "7654"})
         self.assertIsNone(sessions.get_session_user(token))
-        self.assertTrue(workflows.remove_user(user["id"]))
+        self.assertTrue(workflows.remove_user(user["id"], user["username"]))
 
     def test_import_locations_waves_and_items_independent(self):
         self.assertEqual(locations.upsert_locations("daily", [("00123", "A-2")]), 1)

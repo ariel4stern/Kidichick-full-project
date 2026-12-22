@@ -94,10 +94,6 @@ def get_users(*, conn: Optional[sqlite3.Connection] = None) -> List[Dict[str, An
         """
         return [dict(r) for r in conn.execute(select_query)]
 
-#print(get_users())
-#[{'id': 1, 'username': 'admin', 'role': 'admin', 'active': 1, 'created_at': '2026-12-22T12:12:46+02:00'},
-# {'id': 2, 'username': 'אריאל', 'role': 'worker', 'active': 1, 'created_at': '2026-12-22T12:20:44+02:00'},
-# {'id': 3, 'username': 'יהודה', 'role': 'worker', 'active': 1, 'created_at': '2026-12-22T12:20:58+02:00'}]
 
 def insert_user(
     username: str,
@@ -163,15 +159,9 @@ def patch_user(
 def delete_user(user_id: int, *, conn: Optional[sqlite3.Connection] = None) -> bool:
     with get_connection(write=True, connection=conn) as conn:
         user = require(get_user(user_id, conn=conn), 'המשתמש לא נמצא')
-        if user['username'].lower() == 'admin':
-            raise AppError('אין למחוק את מנהל המערכת הראשי.')
-        select_query = """
-            SELECT count(*)
-            FROM users
-            WHERE role='admin' AND active=1
-        """
-        if user['role'] == 'admin' and user['active'] and (conn.execute(select_query).fetchone()[0] <= 1):
-            raise AppError('חייב להישאר מנהל פעיל אחד לפחות.')
+        # All administrators (not only the main admin) are protected.
+        if user["role"] != "worker":
+            raise AppError("ניתן למחוק עובדים בלבד. חשבונות מנהל מוגנים.", 403)
         delete_query = """
             DELETE FROM users
             WHERE id=?

@@ -22,6 +22,11 @@ class UserUpdate(BaseModel):
     active: Optional[bool] = None
 
 
+class UserDelete(BaseModel):
+    # Name comes from the selected worker in the management dropdown.
+    confirm_username: str = Field(min_length=1, max_length=80)
+
+
 @users_router.get("")
 def list_users():
     return get_users()
@@ -43,11 +48,11 @@ def patch_user(user_id: int, data: UserUpdate):
 
 
 @users_router.delete("/{user_id}")
-def delete_user(user_id: int, user=Depends(admin_user)):
+def delete_user(user_id: int, data: UserDelete, user=Depends(admin_user)):
     if user_id == user["id"]:
         raise HTTPException(status_code=400, detail="לא ניתן למחוק את המשתמש המחובר.")
-    remove_user(user_id)
-    return ok("המשתמש הוסר ושיוכיו הפעילים שוחררו.")
+    remove_user(user_id, data.confirm_username)
+    return ok("העובד שנבחר נמחק ושיוכיו הפעילים שוחררו.")
 
 
 router = users_router  # Used by main_app.py (same API paths).

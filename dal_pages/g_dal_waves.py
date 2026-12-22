@@ -159,15 +159,16 @@ def delete_wave(wave_id: str, *, conn: Optional[sqlite3.Connection] = None) -> b
         return conn.execute(delete_query, (wave_id,)).rowcount > 0
 
 
-def cleanup_empty(*, conn: Optional[sqlite3.Connection] = None) -> None:
+def cleanup_empty(wave_ids: List[str], *, conn: Optional[sqlite3.Connection] = None) -> None:
+    """Only delete the specified waves that were emptied by an explicit import deletion."""
     with get_connection(write=True, connection=conn) as conn:
         delete_query = """
             DELETE FROM waves
-            WHERE NOT EXISTS(SELECT 1
+            WHERE id=? AND NOT EXISTS(SELECT 1
             FROM wave_items
             WHERE wave_id=waves.id)
         """
-        conn.execute(delete_query)
+        conn.executemany(delete_query, [(wave_id,) for wave_id in dict.fromkeys(wave_ids)])
 
 
 def reopen_wave(wave_id: str, *, conn: Optional[sqlite3.Connection] = None) -> None:

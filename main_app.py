@@ -26,7 +26,7 @@ async def lifespan(app):
     initialize_database()
     print(f"KLC | מסד הנתונים: {database.DB_PATH}",flush=True)
     yield
-app=FastAPI(title="KLC • Kidichic Logistics Center",version="3.1-python",lifespan=lifespan,docs_url=None,redoc_url=None,openapi_url=None)
+app=FastAPI(title="KLC • Kidichic Logistics Center",version="3.4-python",lifespan=lifespan,docs_url=None,redoc_url=None,openapi_url=None)
 
 # Use one response shape for user-facing success and failure messages.
 @app.exception_handler(AppError)

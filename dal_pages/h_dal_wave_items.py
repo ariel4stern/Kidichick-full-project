@@ -72,6 +72,21 @@ def get_items(wave_id: str, *, conn: Optional[sqlite3.Connection] = None) -> Lis
         return sorted((dict(r) for r in conn.execute(select_query, (wave_id,))), key=location_sort)
 
 
+def get_import_wave_ids(import_id: str, *, conn: Optional[sqlite3.Connection] = None) -> List[str]:
+    with get_connection(write=False, connection=conn) as conn:
+        select_query = """
+            SELECT DISTINCT wave_id FROM wave_items WHERE import_id=?
+        """
+        return [row["wave_id"] for row in conn.execute(select_query, (import_id,))]
+
+
+def delete_item(item_id: str, *, conn: Optional[sqlite3.Connection] = None) -> bool:
+    """Delete a single explicitly selected item, never its parent wave or import."""
+    with get_connection(write=True, connection=conn) as conn:
+        cursor = conn.execute("DELETE FROM wave_items WHERE id=?", (item_id,))
+        return cursor.rowcount > 0
+
+
 def get_item(item_id: str, *, conn: Optional[sqlite3.Connection] = None) -> Optional[Dict[str, Any]]:
     with get_connection(write=False, connection=conn) as conn:
         select_query = """

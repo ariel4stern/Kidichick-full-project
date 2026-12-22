@@ -134,8 +134,14 @@ def change_user(user_id: int, changes: Dict[str, Any]) -> Dict[str, Any]:
         return updated
 
 
-def remove_user(user_id: int) -> bool:
+def remove_user(user_id: int, confirm_username: str) -> bool:
+    """Require an explicit matching confirmation before releasing assignments or deleting."""
     with get_connection(write=True) as conn:
+        user = require(users.get_user(user_id, conn=conn), 'המשתמש לא נמצא')
+        if user["role"] != "worker":
+            raise AppError("ניתן למחוק עובדים בלבד. חשבונות מנהל מוגנים.", 403)
+        if confirm_username != user["username"]:
+            raise AppError("שם העובד שנבחר אינו תואם. יש לרענן את הרשימה ולבחור שוב.")
         waves.unassign_user(user_id, conn=conn)
         return users.delete_user(user_id, conn=conn)
 
@@ -144,9 +150,11 @@ def remove_user(user_id: int) -> bool:
 def delete_picking_import(import_id: str) -> None:
     """Delete the import and remove its empty waves in one transaction."""
     with get_connection(write=True) as conn:
+        affected_waves = items.get_import_wave_ids(import_id, conn=conn)
         if not imports.delete_import(import_id, conn=conn):
             raise AppError("קובץ לא נמצא.", 404)
-        waves.cleanup_empty(conn=conn)
+        # Delete only waves emptied by the explicitly selected import.
+        waves.cleanup_empty(affected_waves, conn=conn)
 
 
 

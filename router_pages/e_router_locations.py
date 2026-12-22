@@ -24,7 +24,7 @@ def list_locations(kind: Literal["daily", "melange"]):
     return get_locations(kind)
 
 
-@locations_router.delete("/locations/{kind}/{model_key}")
+@locations_router.delete("/locations/{kind}/{model_key:path}")
 def delete_location(kind: Literal["daily", "melange"], model_key: str):
     remove_location(kind, model_key)
     return ok("המיקום נמחק.")

@@ -24,17 +24,21 @@ def create_store_table(*, conn: Optional[sqlite3.Connection] = None) -> None:
 
 def initialize_stores(*, conn: Optional[sqlite3.Connection] = None) -> None:
     with get_connection(write=True, connection=conn) as conn:
-        create_store_table(conn=conn)
+        # An empty existing table may be the result of intentional deletions.
+        # Never re-seed it during a restart.
         select_query = """
             SELECT 1
-            FROM stores LIMIT 1
+            FROM sqlite_master
+            WHERE type='table' AND name='stores'
         """
-        if not conn.execute(select_query).fetchone():
-            insert_query = """
-                INSERT INTO stores
-                VALUES (?,?,?)
-            """
-            conn.executemany(insert_query, zip(NUMBERS, NAMES, AREAS))
+        if conn.execute(select_query).fetchone():
+            return
+        create_store_table(conn=conn)
+        insert_query = """
+            INSERT INTO stores
+            VALUES (?,?,?)
+        """
+        conn.executemany(insert_query, zip(NUMBERS, NAMES, AREAS))
 
 
 def get_store_table(*, conn: Optional[sqlite3.Connection] = None) -> List[Dict[str, Any]]:
@@ -45,6 +49,7 @@ def get_store_table(*, conn: Optional[sqlite3.Connection] = None) -> List[Dict[s
             ORDER BY store_number
         """
         return [dict(r) for r in conn.execute(select_query)]
+
 
 def get_store(store_number: int, *, conn: Optional[sqlite3.Connection] = None) -> Optional[Dict[str, Any]]:
     with get_connection(write=False, connection=conn) as conn:

@@ -1,12 +1,12 @@
 from typing import Literal, Optional
 from io import BytesIO
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 import pandas as pd
 from openpyxl import Workbook
 from common import ok
-from dal_pages.h_dal_wave_items import get_analytics
+from dal_pages.h_dal_wave_items import get_analytics, delete_item
 from services.workflows import save_item
 from .dependencies import current_user, admin_user
 
@@ -32,6 +32,13 @@ def set_status(data: ItemStatus, user=Depends(current_user)):
 def correct_status(data: ItemStatus, user=Depends(admin_user)):
     row = save_item(user, data.itemId, data.status, data.actualMix, data.barcode, data.pickedQty, correction=True)
     return ok("התיקון נשמר.", item=row)
+
+
+@wave_items_router.delete("/item/{item_id}")
+def delete_selected_item(item_id: str, user=Depends(admin_user)):
+    if not delete_item(item_id):
+        raise HTTPException(status_code=404, detail="שורת ליקוט לא נמצאה.")
+    return ok("שורת הליקוט שנבחרה נמחקה; הגל וקובץ המקור נשמרו.")
 
 
 @wave_items_router.get("/analytics")
