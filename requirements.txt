@@ -1,0 +1,9 @@
+pandas
+numpy
+fastapi
+pydantic
+uvicorn
+openpyxl
+starlette
+python-dotenv
+pyngrok
