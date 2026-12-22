@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light"><title>KLC | Kidichic Logistics Center</title>
+<link rel="stylesheet" href="/static/style.css"><script src="/static/common.js" defer></script>
+</head>
+<body class="mobile-entry">
+<main id="login" class="login-layout">
+  <div class="login-intro"><div class="brand-mark">KLC<span>.</span></div><p>Kidichic Logistics Center</p><h1>מרכז לוגיסטי<br>במקום אחד.</h1><p class="login-subtitle">ניהול גלי ליקוט, עובדים ומשטחים</p></div>
+  <section class="login-card"><span class="eyebrow">מערכת ליקוט</span><h2>ברוכים הבאים</h2>
+    <form id="loginForm"><label>שם משתמש<input name="username" autocomplete="username" required autofocus placeholder="שם משתמש"></label><label>קוד כניסה<input name="code" type="password" autocomplete="current-password" required placeholder="קוד כניסה"></label><button class="primary full" type="submit">כניסה למערכת</button></form><div id="loginError" class="form-error" role="alert"></div>
+    <p class="muted">הגישה מיועדת לעובדי ומנהלי המרכז הלוגיסטי.</p>
+  </section>
+</main>
+<div id="application" class="app-layout" hidden>
+  <aside id="sidebar"><div class="brand"><div class="brand-mark">KLC<span>.</span></div><small>מרכז לוגיסטי</small></div><div id="identity" class="identity"></div><nav id="navigation"></nav><div class="side-footer"><button id="logout" class="ghost full">יציאה מהמערכת</button><small>KLC · Python</small></div></aside>
+  <main class="workspace"><header class="topbar"><div><p class="muted" id="dateText"></p><h1 id="pageTitle"></h1></div><div class="top-actions"><span class="status-dot">מחובר</span><button id="refresh" class="secondary">רענון</button></div></header><div id="page" class="page"></div></main>
+</div>
+<div id="toast" role="status" aria-live="polite" hidden></div>
+<dialog id="scanDialog"><header><h2>סריקת ברקוד</h2><button id="closeScanner" class="secondary">סגור</button></header><video id="scanVideo" autoplay playsinline muted></video><p id="scanMessage" class="muted">כוון את המצלמה אל הברקוד</p></dialog>
+</body>
+</html>
