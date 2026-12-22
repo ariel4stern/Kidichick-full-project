@@ -121,7 +121,6 @@ Uncomment if you don't want to upload datasets:
 data/
 datasets/
 *.csv
-*.xlsx
 *.parquet
 
 # ==========================================
