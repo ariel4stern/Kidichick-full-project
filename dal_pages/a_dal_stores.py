@@ -46,7 +46,6 @@ def get_store_table(*, conn: Optional[sqlite3.Connection] = None) -> List[Dict[s
         """
         return [dict(r) for r in conn.execute(select_query)]
 
-
 def get_store(store_number: int, *, conn: Optional[sqlite3.Connection] = None) -> Optional[Dict[str, Any]]:
     with get_connection(write=False, connection=conn) as conn:
         select_query = """
